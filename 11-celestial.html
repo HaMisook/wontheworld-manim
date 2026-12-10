@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>천상계 — Colab·Manim 영상 제작 실습</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500;1,600&family=Gowun+Batang:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0a24; --ink:#f3f1ff; --muted:#b9b5e0;
+    --glass:rgba(20,18,52,.72); --glass-line:rgba(150,140,255,.35);
+    --gold:#ffd24d; --good:#46e6a0; --bad:#ff6b7d; --colab:#f9ab00;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+    background:radial-gradient(circle at 50% 30%,#1a1850,#070716 70%);
+    color:var(--ink); overflow-x:hidden;
+  }
+  a{color:inherit}
+
+  /* ===== 상단 진행바 ===== */
+  header{
+    position:sticky;top:0;z-index:40;
+    display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+    padding:10px 18px;
+    background:rgba(8,8,26,.82);backdrop-filter:blur(8px);
+    border-bottom:1px solid var(--glass-line);
+  }
+  header .logo{font-weight:800;font-size:18px;letter-spacing:.5px}
+  header .logo small{font-weight:500;color:var(--muted);font-size:12px;margin-left:6px}
+  .bar-wrap{flex:1;min-width:160px;height:12px;background:rgba(255,255,255,.1);
+    border-radius:99px;overflow:hidden}
+  .bar-fill{height:100%;width:0;border-radius:99px;
+    background:linear-gradient(90deg,#7df0c8,#ffd24d);transition:width .6s ease}
+  .count{font-weight:700;font-size:14px;white-space:nowrap}
+  .btn-reset{background:none;border:1px solid var(--glass-line);color:var(--muted);
+    padding:6px 12px;border-radius:99px;cursor:pointer;font-size:12px;font-family:inherit}
+  .btn-reset:hover{color:var(--ink);border-color:#fff}
+  .btn-home{background:none;border:1px solid var(--glass-line);color:var(--muted);
+    padding:6px 12px;border-radius:99px;cursor:pointer;font-size:12px;font-family:inherit;text-decoration:none}
+  .btn-home:hover{color:var(--ink);border-color:#fff}
+
+  /* ===== 지도 ===== */
+  #map{
+    position:relative;width:100%;max-width:1280px;margin:0 auto;
+    aspect-ratio:1600/900;
+    border-radius:0 0 18px 18px;
+    background:
+      radial-gradient(1200px 700px at 50% 45%,rgba(80,60,160,.18),transparent 70%),
+      radial-gradient(circle at 18% 22%,rgba(120,90,255,.12),transparent 40%),
+      radial-gradient(circle at 82% 70%,rgba(70,230,200,.10),transparent 40%);
+  }
+  #map{opacity:0;transition:opacity .5s ease}
+  #map.ready{opacity:1}
+  #map img{width:100%;height:100%;display:block;border-radius:0 0 18px 18px;object-fit:cover}
+
+  .node{
+    position:absolute;transform:translate(-50%,-50%);
+    width:clamp(30px,3.2vw,46px);height:clamp(30px,3.2vw,46px);
+    border-radius:50%;cursor:pointer;border:none;
+    display:grid;place-items:center;
+    font-weight:800;font-size:clamp(13px,1.3vw,19px);color:#fff;
+    background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.9),var(--c) 70%);
+    box-shadow:0 0 0 3px rgba(255,255,255,.5),0 0 22px 4px var(--c);
+    transition:transform .15s ease, box-shadow .2s ease;
+    font-family:inherit;
+  }
+  .node .emoji{font-size:.95em;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+  .node:hover{transform:translate(-50%,-50%) scale(1.12)}
+  .node.locked{background:radial-gradient(circle at 35% 30%,#6a6a86,#33334a 70%);
+    box-shadow:0 0 0 3px rgba(255,255,255,.18);cursor:not-allowed;color:#cfcfe0}
+  .node.locked:hover{transform:translate(-50%,-50%)}
+  .node.available{animation:pulse 1.6s infinite}
+  .node.done::after{
+    content:"✓";position:absolute;top:-8px;right:-8px;
+    width:24px;height:24px;border-radius:50%;background:var(--good);color:#063;
+    display:grid;place-items:center;font-size:14px;font-weight:900;
+    box-shadow:0 0 8px var(--good);
+  }
+  .node .num-badge{
+    position:absolute;bottom:-24px;left:50%;transform:translateX(-50%);
+    white-space:nowrap;font-size:11px;font-weight:800;color:#fff;
+    background:rgba(0,0,0,.55);padding:2px 8px;border-radius:99px;
+    border:1px solid rgba(255,255,255,.25);pointer-events:none;
+  }
+  @keyframes pulse{
+    0%,100%{box-shadow:0 0 0 3px rgba(255,255,255,.6),0 0 18px 3px var(--c)}
+    50%{box-shadow:0 0 0 6px rgba(255,255,255,.35),0 0 34px 10px var(--c)}
+  }
+  .hint{text-align:center;color:var(--muted);font-size:14px;margin:14px 0 30px}
+
+  /* ===== 차시 패널(모달) ===== */
+  #overlay{
+    position:fixed;inset:0;z-index:60;display:none;
+    background:rgba(4,4,16,.72);backdrop-filter:blur(4px);
+    padding:24px;overflow:auto;
+  }
+  #overlay.open{display:block}
+  .panel{
+    max-width:760px;margin:24px auto;background:var(--glass);
+    border:1px solid var(--glass-line);border-radius:22px;
+    box-shadow:0 24px 80px rgba(0,0,0,.6);overflow:hidden;
+  }
+  .panel-head{
+    padding:26px 28px;color:#fff;position:relative;
+    background:linear-gradient(135deg,var(--c),rgba(0,0,0,.25));
+  }
+  .panel-head .num{opacity:.8;font-weight:700;letter-spacing:2px;font-size:13px}
+  .panel-head h2{font-size:28px;margin-top:4px;display:flex;align-items:center;gap:10px}
+  .close{position:absolute;top:14px;right:16px;background:rgba(0,0,0,.35);
+    border:none;color:#fff;width:48px;height:48px;border-radius:50%;
+    font-size:24px;cursor:pointer;z-index:5;display:grid;place-items:center;line-height:1}
+  .close:hover{background:rgba(0,0,0,.6);transform:scale(1.08)}
+  .panel-body{padding:26px 28px 32px}
+
+  .sec-label{font-size:13px;font-weight:800;letter-spacing:1px;color:var(--gold);
+    text-transform:uppercase;margin:6px 0 10px}
+  .video-wrap{position:relative;width:100%;aspect-ratio:16/9;margin:4px 0 22px;
+    border-radius:14px;overflow:hidden;background:#000;border:1px solid var(--glass-line);
+    box-shadow:0 8px 28px rgba(0,0,0,.45)}
+  .video-wrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  .yt-fallback{display:inline-block;margin:-12px 0 18px;font-size:13px;color:var(--muted);text-decoration:underline}
+  .yt-fallback:hover{color:var(--ink)}
+  .learn{line-height:1.75;font-size:16px;color:#eceaff}
+  .learn h3{font-size:18px;margin:18px 0 8px;color:#fff}
+  .learn p{margin:8px 0}
+  .learn ul{margin:8px 0 8px 20px}
+  .learn .box{background:rgba(255,255,255,.06);border:1px solid var(--glass-line);
+    border-radius:12px;padding:14px 16px;margin:12px 0}
+  .learn code{background:rgba(0,0,0,.35);padding:2px 7px;border-radius:6px;font-size:.92em}
+
+  /* 퀴즈 */
+  .quiz{margin-top:26px;border-top:1px solid var(--glass-line);padding-top:22px}
+  .q{margin-bottom:22px}
+  .q .qtext{font-weight:700;font-size:16px;margin-bottom:10px}
+  .opt{display:block;width:100%;text-align:left;margin:7px 0;padding:12px 14px;
+    background:rgba(255,255,255,.05);border:1px solid var(--glass-line);
+    border-radius:12px;color:var(--ink);cursor:pointer;font-size:15px;
+    font-family:inherit;transition:.12s}
+  .opt:hover{background:rgba(255,255,255,.12)}
+  .opt.sel{border-color:#fff;background:rgba(255,255,255,.16)}
+  .opt.correct{border-color:var(--good);background:rgba(70,230,160,.18)}
+  .opt.wrong{border-color:var(--bad);background:rgba(255,107,125,.18)}
+  .explain{font-size:14px;color:var(--muted);margin-top:8px;padding-left:4px;display:none}
+  .explain.show{display:block}
+
+  .actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px;align-items:center}
+  .btn{padding:13px 22px;border-radius:99px;border:none;cursor:pointer;
+    font-weight:800;font-size:15px;font-family:inherit;text-decoration:none;display:inline-block}
+  .btn-primary{background:linear-gradient(90deg,#7df0c8,#ffd24d);color:#0a0a24}
+  .btn-primary:hover{filter:brightness(1.08)}
+  .btn-colab{background:var(--colab);color:#222}
+  .btn-colab:hover{filter:brightness(1.06)}
+  .btn-ghost{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid var(--glass-line)}
+  .score{font-weight:800;font-size:16px}
+  .score.pass{color:var(--good)} .score.failscore{color:var(--bad)}
+  .note{color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🏰 천상계 <small>Colab · Manim 영상 제작 실습 (방과후·동아리)</small></div>
+  <div class="bar-wrap" title="차시 진행도"><div class="bar-fill" id="barFill"></div></div>
+  <div class="count" id="count">🎬 0/10</div>
+  <a class="btn-home" href="https://mineminhye.github.io/wontheworld/index.html">🗺️ 메인 지도</a>
+  <button class="btn-reset" id="resetBtn">초기화</button>
+</header>
+
+<div style="max-width:980px;margin:14px auto 0;padding:0 18px">
+  <div style="background:var(--glass);border:1px solid var(--glass-line);border-radius:14px;padding:14px 16px">
+    <div style="font-weight:800;color:var(--gold);font-size:14px">🛠️ 별도 운영 프로그램 · 🎬 코딩으로 영상 제작 실습</div>
+    <p style="color:var(--muted);margin-top:8px;line-height:1.6">중3 「원」 단원과 <b style="color:var(--ink)">별개로 운영</b>되는 <b style="color:var(--ink)">코딩·영상 제작 실습</b> 공간입니다. 누구나 처음부터 입장할 수 있어요.</p>
+  </div>
+</div>
+
+<div id="map">
+  <img id="mapImg" alt="천상계 차시 지도" onerror="this.onerror=null;this.src='submap.jpg'">
+  <!-- 중앙 배너 제목 -->
+  <div style="position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);width:30%;text-align:center;pointer-events:none;z-index:3;font-family:'Gowun Batang','Nanum Myeongjo','Apple SD Gothic Neo',serif;color:#3a2c74;line-height:1.3;text-shadow:0 1px 2px rgba(255,255,255,.7)">
+    <div style="font-weight:700;font-size:clamp(15px,2.3vw,32px);letter-spacing:1px">원, 더 월드 : 천상계</div>
+    <div style="font-family:'Cormorant Garamond','Nanum Myeongjo',serif;font-style:italic;font-weight:600;font-size:clamp(12px,1.55vw,21px);color:#6a5fae;margin-top:2px;letter-spacing:.5px">Won, the World · The Celestial</div>
+    <div style="font-weight:700;font-size:clamp(10px,1.35vw,16px);color:#4a3d8f;margin-top:10px;letter-spacing:.5px">🎬 코드가 태어나는 곳</div>
+  </div>
+  <!-- 노드는 JS가 생성 -->
+</div>
+<p class="hint">🔓 빛나는 차시를 눌러 실습을 시작하세요. 한 차시를 완료하면 다음 차시가 열립니다.</p>
+
+<!-- 차시 패널 -->
+<div id="overlay">
+  <div class="panel" id="panel"></div>
+</div>
+
+<script>
+/* ============================================================
+   ✏️ 콘텐츠 편집 영역 — 여기만 고치면 됩니다. (천상계 · 차시별 실습)
+   각 차시(lesson) 객체:
+     n      : 차시 번호(1~10)
+     name   : 차시 제목
+     emoji  : 아이콘
+     color  : 테마 색(HEX)
+     x, y   : 지도 위 위치(%) — 배경 이미지 업로드 후 좌표를 맞추면 됩니다.
+     ready  : true=공개 / false=준비중(잠금 표시, 해금돼도 '준비 중' 안내)
+     colab  : Colab 실습 노트북 주소(비우면 버튼 숨김). 예: "https://colab.research.google.com/..."
+     video  : 이 차시에 만들 말없는 증명 영상(해당 도시의 개념 영상). 유튜브 ID 또는 로컬 경로("videos/01.mp4"). 비우면 미표시.
+     intro  : 한 줄 소개(부제목)
+     learn  : 학습 내용(HTML). <h3> <p> <ul> <div class="box"> <code> 사용 가능
+     quiz   : 확인 퀴즈 배열(자기 점검용, 해금을 막지 않음). 비우면([]) 퀴즈 미표시.
+              각 문제 = { q:질문, opts:[보기...], answer:정답인덱스(0부터), explain:해설 }
+   ※ 1~10차시는 원더월드 10개 도시의 원의 성질과 1:1로 대응합니다 (notebooks/NN-도시.ipynb, GitHub wontheworld-manim).
+   ============================================================ */
+const LESSONS = [
+  { n:1,  name:"1차시 · 시작의 광장 — 원의 정의", emoji:"▶️", color:"#ff6b9d", x:24, y:37, ready:true, colab:"https://colab.research.google.com/github/HaMisook/wontheworld-manim/blob/main/01_square.ipynb", video:"AJ-yfODoX9k", file:"notebooks/01-square.ipynb",
+    intro:"Manim 첫걸음 · 같은 거리의 점들이 원이 된다",
+    learn:`<div class="box">📐 <b>오늘의 수학</b> · 원 = 한 점에서 같은 거리에 있는 점들의 모임</div>
+      <h3>학습 목표</h3>
+      <ul><li>Colab에서 Manim 애니메이션을 만들고 실행할 수 있다.</li><li>점·선분·원·글자를 코드로 그리고 색과 위치를 바꿀 수 있다.</li><li>원의 정의를 <b>말없는 증명 영상</b>으로 만들 수 있다.</li></ul>
+      <h3>실습 흐름</h3>
+      <ul><li>중심과 원 그리기 (<code>Dot</code>·<code>Circle</code>·<code>Create</code>)</li><li>반지름 긋고 이름 붙이기 (<code>Line</code>·<code>Text</code>)</li><li>⭐ 같은 거리의 점 12개 → 36개 → 360개 → 원!</li><li>🏆 나만의 시작의 광장 만들기</li></ul>`, quiz:[] },
+  { n:2,  name:"2차시 · 물의 도시 — 호와 부채꼴", emoji:"💧", color:"#3aa9ff", x:38, y:28, ready:true, colab:"https://colab.research.google.com/github/HaMisook/wontheworld-manim/blob/main/02_water.ipynb", video:"AkbnXSINRTQ", file:"notebooks/02-aqua.ipynb",
+    intro:"중심각이 커지면 호의 길이는?",
+    learn:`<div class="box">📐 <b>오늘의 수학</b> · 호의 길이와 부채꼴의 넓이는 중심각에 정비례</div>
+      <h3>학습 목표</h3>
+      <ul><li>호·현·부채꼴을 코드로 그릴 수 있다.</li><li><code>ValueTracker</code>로 중심각을 움직이며 호의 길이가 변하는 모습을 만들 수 있다.</li><li>중심각 2배 → 호의 길이 2배를 영상으로 보일 수 있다.</li></ul>
+      <h3>실습 흐름</h3>
+      <ul><li>호·현·부채꼴·중심각 그리기 (<code>Arc</code>·<code>Sector</code>·<code>Angle</code>)</li><li>⭐ 중심각을 0°→270°로 키우며 숫자판 확인</li><li>중심각 40°·80° 부채꼴의 호를 펴서 비교</li><li>🏆 빗방울 요격 — 목표 호의 길이 맞추기</li></ul>`, quiz:[] },
+  { n:3,  name:"3차시 · 얼음의 도시 — 외심과 외접원", emoji:"🧊", color:"#6fe0ff", x:50, y:21, ready:true, colab:"https://colab.research.google.com/github/HaMisook/wontheworld-manim/blob/main/03_ice.ipynb", video:"ccne35j_cBw", file:"notebooks/03-ice.ipynb",
+    intro:"세 수직이등분선은 한 점에서 만난다",
+    learn:`<div class="box">📐 <b>오늘의 수학</b> · 삼각형의 외심 — 세 꼭짓점에서 같은 거리</div>
+      <h3>학습 목표</h3>
+      <ul><li>수직이등분선 작도를 애니메이션으로 재현할 수 있다.</li><li>세 변의 수직이등분선이 한 점에서 만남을 확인하고 외접원을 그릴 수 있다.</li><li>직각삼각형의 외심이 빗변의 중점임을 보일 수 있다.</li></ul>
+      <h3>실습 흐름</h3>
+      <ul><li>수직이등분선 작도 (컴퍼스 = <code>Circle</code>, 자 = <code>Line</code>)</li><li>⭐ 외심 찾기 → OA = OB = OC → 외접원</li><li>빗변이 지름인 직각삼각형 (∠C = 90° 유지)</li><li>🏆 꼭짓점을 옮기며 외심의 위치 탐구</li></ul>`, quiz:[] },
+  { n:4,  name:"4차시 · 불의 도시 — 현의 수직이등분선", emoji:"🔥", color:"#ff5a3c", x:63, y:26, ready:true, colab:"https://colab.research.google.com/github/HaMisook/wontheworld-manim/blob/main/04_fire.ipynb", video:"g7WCTQ2wV2g", file:"notebooks/04-fire.ipynb",
+    intro:"깨진 접시를 복원하라",
+    learn:`<div class="box">📐 <b>오늘의 수학</b> · 현의 수직이등분선은 원의 중심을 지난다</div>
+      <h3>학습 목표</h3>
+      <ul><li>중심에서 현에 내린 수선이 현을 이등분함을 확인할 수 있다.</li><li>현 두 개의 수직이등분선으로 원의 중심을 찾을 수 있다.</li><li>호 조각만 남은 접시를 복원하는 영상을 만들 수 있다.</li></ul>
+      <h3>실습 흐름</h3>
+      <ul><li>중심에서 현에 내린 수선 → AM = MB (합동 삼각형 포개기)</li><li>⭐ 현 3개의 수직이등분선이 모두 중심을 지남</li><li>깨진 접시 복원 — 점 3개 → 수직이등분선 2개 → 중심</li><li>🏆 내 접시 조각으로 복원하기</li></ul>`, quiz:[] },
+  { n:5,  name:"5차시 · 바람의 도시 — 현의 길이와 스트링아트", emoji:"🌬️", color:"#9be36b", x:74, y:33, ready:true, colab:"https://colab.research.google.com/github/HaMisook/wontheworld-manim/blob/main/05_wind.ipynb", video:"kNe5fzTjL-4", file:"notebooks/05-wind.ipynb",
+    intro:"같은 길이의 현, 같은 중심거리",
+    learn:`<div class="box">📐 <b>오늘의 수학</b> · 길이가 같은 두 현은 중심에서 같은 거리에 있다</div>
+      <h3>학습 목표</h3>
+      <ul><li>길이가 같은 두 현의 중심거리가 같음을 회전으로 보일 수 있다.</li><li>현을 움직이며 중심거리와 현의 길이의 관계를 확인할 수 있다.</li><li>원 위의 점을 규칙적으로 이어 스트링아트 영상을 만들 수 있다.</li></ul>
+      <h3>실습 흐름</h3>
+      <ul><li>같은 길이의 두 현 — 회전하면 겹친다 (<code>Rotate</code>)</li><li>⭐ 현을 밀어 올리며 중심거리·현의 길이 숫자판</li><li>스트링아트 곱셈원 (i × k) mod N</li><li>🏆 움직이는 스트링아트 쇼</li></ul>`, quiz:[] },
+  { n:6,  name:"6차시 · 비눗방울 도시 — 두 접선의 길이", emoji:"🫧", color:"#c9a7ff", x:79, y:50, ready:true, colab:"https://colab.research.google.com/github/HaMisook/wontheworld-manim/blob/main/06_bubble.ipynb", video:"O5FOfGZAiJo", file:"notebooks/06-bubble.ipynb",
+    intro:"PA = PB, 비눗방울 팡!",
+    learn:`<div class="box">📐 <b>오늘의 수학</b> · 원 밖의 한 점에서 그은 두 접선의 길이는 같다</div>
+      <h3>학습 목표</h3>
+      <ul><li>접선과 반지름이 수직임을 코드로 그릴 수 있다.</li><li>두 접선을 그리고 PA = PB임을 숫자와 대칭으로 보일 수 있다.</li><li>P를 움직여도 두 접선의 길이가 같음을 애니메이션으로 만들 수 있다.</li></ul>
+      <h3>실습 흐름</h3>
+      <ul><li>접선 ⟂ 반지름 (<code>RightAngle</code>)</li><li>⭐ 두 삼각형 △PAO ≡ △PBO — 접어서 포개기</li><li>P가 움직여도 PA = PB (숫자판)</li><li>🏆 비눗방울 터뜨리기</li></ul>`, quiz:[] },
+  { n:7,  name:"7차시 · 별의 도시 — 원주각과 중심각", emoji:"⭐", color:"#ffd24d", x:83, y:63, ready:true, colab:"https://colab.research.google.com/github/HaMisook/wontheworld-manim/blob/main/07_star.ipynb", video:"Qw3nVX71u0k", file:"notebooks/07-astro.ipynb",
+    intro:"원주각은 중심각의 절반",
+    learn:`<div class="box">📐 <b>오늘의 수학</b> · 한 호에 대한 원주각 = 중심각의 ½ · 반원의 원주각 = 90°</div>
+      <h3>학습 목표</h3>
+      <ul><li>중심각과 원주각을 그리고 크기를 표시할 수 있다.</li><li>P가 원 위를 움직여도 원주각이 일정함을 애니메이션으로 보일 수 있다.</li><li>반원에 대한 원주각이 90°임을 영상으로 만들 수 있다.</li></ul>
+      <h3>실습 흐름</h3>
+      <ul><li>중심각·원주각 그리기와 각 재기 (내적)</li><li>⭐ P가 움직여도 원주각은 그대로 — 중심각의 절반</li><li>반원에 대한 원주각 90°</li><li>🏆 별 조준 — 중심각 바꾸기</li></ul>`, quiz:[] },
+  { n:8,  name:"8차시 · 빛의 도시 — 같은 호, 같은 원주각", emoji:"💡", color:"#ffe9a8", x:62, y:72, ready:true, colab:"https://colab.research.google.com/github/HaMisook/wontheworld-manim/blob/main/08_light.ipynb", video:"ydHumiyw750", file:"notebooks/08-light.ipynb",
+    intro:"조명의 각은 호의 길이에 비례",
+    learn:`<div class="box">📐 <b>오늘의 수학</b> · 같은 호에 대한 원주각은 모두 같다 · 원주각 ∝ 호의 길이</div>
+      <h3>학습 목표</h3>
+      <ul><li>같은 호에 대한 여러 원주각이 모두 같음을 한 화면에 보일 수 있다.</li><li>호의 길이 2배 → 원주각 2배를 영상으로 만들 수 있다.</li><li>조명(빛)의 각으로 호의 길이를 비교하는 장면을 만들 수 있다.</li></ul>
+      <h3>실습 흐름</h3>
+      <ul><li>세 조명이 같은 호를 비추면 각이 모두 같다</li><li>⭐ 호 AB = 호 BC → 호 AC의 원주각은 2배</li><li>조명 각을 키우면 비추는 호가 비례해 길어진다</li><li>🏆 강아지와 고양이를 함께 비추기</li></ul>`, quiz:[] },
+  { n:9,  name:"9차시 · 보석의 도시 — 내접사각형", emoji:"💎", color:"#7df0c8", x:48, y:78, ready:true, colab:"https://colab.research.google.com/github/HaMisook/wontheworld-manim/blob/main/09_gem.ipynb", video:"stVuK-yxtbU", file:"notebooks/09-gem.ipynb",
+    intro:"마주 보는 두 각의 합은 180°",
+    learn:`<div class="box">📐 <b>오늘의 수학</b> · 원에 내접하는 사각형의 대각의 합 = 180° · 외각 = 이웃한 내각의 대각</div>
+      <h3>학습 목표</h3>
+      <ul><li>내접사각형을 그리고 네 내각의 크기를 표시할 수 있다.</li><li>꼭짓점을 움직여도 대각의 합이 180°임을 보일 수 있다.</li><li>중심각으로 그 이유를 설명하는 영상을 만들 수 있다.</li></ul>
+      <h3>실습 흐름</h3>
+      <ul><li>내접사각형 네 각 재기 → ∠A + ∠C = 180°</li><li>⭐ 두 호의 중심각 합 360° → 원주각 합 180°</li><li>꼭짓점 C를 움직여도 합은 180° · 외각 = 이웃한 내각의 대각</li><li>🏆 크리스탈 앵글 — 원 안으로 들어가면 깨진다</li></ul>`, quiz:[] },
+  { n:10, name:"10차시 · 봉인해제의 관문 — 접선과 현이 이루는 각", emoji:"🌀", color:"#b06bff", x:35, y:73, ready:true, colab:"https://colab.research.google.com/github/HaMisook/wontheworld-manim/blob/main/10_unseal.ipynb", video:"BT2aRfLtVvI", file:"notebooks/10-gate.ipynb",
+    intro:"봉인 해제 + 나만의 원더월드 영상",
+    learn:`<div class="box">📐 <b>오늘의 수학</b> · 접선과 현이 이루는 각 = 그 호에 대한 원주각 · 종합 프로젝트</div>
+      <h3>학습 목표</h3>
+      <ul><li>접선과 현이 이루는 각과 원주각이 같음을 애니메이션으로 보일 수 있다.</li><li>각이 90°가 되면 현이 지름이 됨을 확인할 수 있다.</li><li>배운 것을 모아 나만의 '원의 성질' 영상을 만들어 제출할 수 있다.</li></ul>
+      <h3>실습 흐름</h3>
+      <ul><li>접선과 현이 이루는 각 = 원주각</li><li>⭐ 현을 돌리면 두 각이 함께 변한다 → 90°면 지름</li><li>🎬 종합 프로젝트 — 도시 하나를 골라 영상 만들기</li><li>은하계에 올리고 발표하기</li></ul>`, quiz:[] }
+];
+const BONUS = {
+  name:"은하계", color:"#b06bff", x:11, y:12,
+  videos:[
+    { id:"RnijnFVkIq8", title:"원의 정의", by:"홍은하" },
+    { id:"8fPrf3aOm_A", title:"원의 넓이 시각화 — 정다각형", by:"황운구" },
+    { id:"-ojcQcpGPBI", title:"원의 넓이 시각화 — 16등분", by:"조인원" },
+    { id:"DkHeDgZJPXA", title:"원의 넓이 시각화 — 삼각형", by:"황운구" },
+    { id:"jrORcKsoFSs", title:"원의 넓이 시각화 — 원 굴리기", by:"황운구" },
+    { id:"DOXIs4xobjc", title:"원의 정의들 (현·호·활꼴·부채꼴)", by:"홍은하" },
+    { id:"yR_1xmRaCCM", title:"원의 구성요소 (자막)", by:"황운구" },
+    { id:"Ev4FCUbTWdw", title:"탈레스의 원", by:"홍은하" },
+    { id:"lzB0vYUJIPE", title:"방멱의 정리", by:"하미숙" },
+    { id:"FkBoAc92Rz0", title:"할선 방멱 정리", by:"조인원" },
+    { id:"4FVaqFqSp3Y", title:"두 원의 접점을 지나는 할선들이 결정하는 현", by:"이효빈" },
+    { id:"xmE09xiVDgw", title:"원 밖의 한 점에서 그은 두 접선의 길이", by:"홍은하" },
+    { id:"aTohZFKtDUg", title:"삼각형의 각이등분선과 외접원의 성질", by:"홍은하" },
+    { id:"IBKdoQxc7A8", title:"아폴로니우스의 원", by:"홍은하" }
+  ]
+};
+/* ===== Manim 설치 안내 영상 (지도 오른쪽 아래) =====
+   video 에 유튜브 영상 ID를 넣으면 클릭할 때 소개 영상 패널이 열립니다. */
+const INTRO = {
+  name:"Manim 설치 안내 영상", emoji:"⚙️", color:"#6fe0ff", x:89.5, y:83,
+  video:"KuhqG6RDOYc",
+  desc:"Colab에서 Manim을 설치하고 첫 셀을 실행하기까지의 과정을 영상으로 안내합니다."
+};
+/* ===== 편집 영역 끝 ===== */
+
+/* ---------- 로직 ---------- */
+const STORAGE_KEY = 'celestial_progress_v1';   // 메인맵과 분리된 저장 키
+let done = loadProgress();
+function loadProgress(){
+  try{ return new Set(JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]')); }
+  catch(e){ return new Set(); }
+}
+function saveProgress(){ localStorage.setItem(STORAGE_KEY, JSON.stringify([...done])); }
+
+function updateHud(){
+  const n=done.size;
+  document.getElementById('barFill').style.width=(n/LESSONS.length*100)+'%';
+  document.getElementById('count').textContent=`🎬 ${n}/${LESSONS.length}`;
+}
+
+// 순차 해금: 1차시는 열림, 이전 차시를 완료하면 다음이 열림. 준비중(ready:false)은 항상 잠금.
+// ===== 심사 모드: ?all=1 이면 전체 해금 (브라우저에 저장되어 페이지 이동에도 유지, ?all=0 으로 해제) =====
+const _p=new URLSearchParams(location.search);
+if(_p.get('all')==='1'||_p.get('judge')==='1') localStorage.setItem('wtw_all','1');
+if(_p.get('all')==='0'||_p.get('judge')==='0') localStorage.removeItem('wtw_all');
+const ALL_OPEN = localStorage.getItem('wtw_all')==='1';
+if(ALL_OPEN){ const _h=document.querySelector('header'); if(_h){ const _b=document.createElement('span'); _b.textContent='🔓 심사 모드'; _b.style.cssText='font-weight:800;font-size:12px;color:#0a0a24;background:var(--gold);padding:5px 11px;border-radius:99px;white-space:nowrap'; _h.appendChild(_b);} }
+
+function isUnlocked(n){
+  if(ALL_OPEN) return true;
+  const me = LESSONS.find(x=>x.n===n);
+  if(me && me.ready===false) return false;
+  if(n===1) return true;
+  return done.has(n-1);
+}
+
+const mapEl = document.getElementById('map');
+function renderMap(){
+  [...mapEl.querySelectorAll('.node')].forEach(e=>e.remove());
+  LESSONS.forEach(c=>{
+    const b=document.createElement('button');
+    b.className='node';
+    b.style.left=c.x+'%'; b.style.top=c.y+'%'; b.style.setProperty('--c',c.color);
+    const state = done.has(c.n) ? 'done' : (isUnlocked(c.n) ? 'available' : 'locked');
+    b.classList.add(state);
+    b.title = `${c.name}${c.intro?' · '+c.intro:''}`;
+    const icon = state==='locked' ? '🔒' : c.emoji;
+    b.innerHTML = `<span class="emoji">${icon}</span><span class="num-badge">${c.n}</span>`;
+    if(state!=='locked') b.onclick=()=>openLesson(c);
+    else b.onclick=()=>{ b.animate([{transform:'translate(-50%,-50%) translateX(-4px)'},{transform:'translate(-50%,-50%) translateX(4px)'},{transform:'translate(-50%,-50%)'}],{duration:240}); };
+    mapEl.appendChild(b);
+  });
+  // 은하계(고교진로과정) 보너스 노드 — index와 동일하게 클릭 시 영상 패널
+  const bb=document.createElement('button');
+  bb.className='node';
+  bb.style.cssText=`left:${BONUS.x}%;top:${BONUS.y}%;--c:${BONUS.color};background:transparent;box-shadow:none;border:2px dashed rgba(255,255,255,.55);width:clamp(58px,5.8vw,86px);height:clamp(58px,5.8vw,86px);`;
+  bb.title='은하계';
+  bb.innerHTML=`<span style="position:absolute;bottom:-22px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:700;color:#fff;background:rgba(80,40,140,.72);padding:2px 8px;border-radius:99px;border:1px solid rgba(255,255,255,.25)">은하계</span>`;
+  bb.onclick=()=>openBonus();
+  mapEl.appendChild(bb);
+  // Manim 설치 안내 영상 노드 — index의 지구와 같은 방식 (클릭 시 영상 패널)
+  const eb=document.createElement('button');
+  eb.className='node';
+  eb.style.cssText=`left:${INTRO.x}%;top:${INTRO.y}%;--c:${INTRO.color};background:radial-gradient(circle at 35% 30%,rgba(111,224,255,.35),rgba(20,70,140,.55) 70%);border:2px solid rgba(120,200,255,.6);width:clamp(50px,5vw,74px);height:clamp(50px,5vw,74px);`;
+  eb.title=INTRO.name;
+  eb.innerHTML=`<span class="emoji">${INTRO.emoji}</span><span style="position:absolute;bottom:-24px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:700;color:#fff;background:rgba(20,70,140,.8);padding:2px 8px;border-radius:99px;border:1px solid rgba(255,255,255,.25)">▶ Manim 설치 안내</span>`;
+  eb.onclick=()=>openIntro();
+  mapEl.appendChild(eb);
+  updateHud();
+}
+
+const overlay=document.getElementById('overlay');
+const panel=document.getElementById('panel');
+
+function openIntro(){
+  const v=INTRO.video;
+  panel.style.setProperty('--c',INTRO.color);
+  panel.innerHTML = `
+    <div class="panel-head" style="--c:${INTRO.color}">
+      <button class="close" onclick="closeLesson()">✕</button>
+      <div class="num">GUIDE · MANIM SETUP</div>
+      <h2><span>${INTRO.emoji}</span> ${INTRO.name}</h2>
+      <div style="opacity:.9;margin-top:6px">${INTRO.desc}</div>
+    </div>
+    <div class="panel-body">
+      <div style="font-size:13px;font-weight:800;letter-spacing:1px;color:#ffd24d;margin:6px 0 10px">설치 안내 영상</div>
+      <div class="video-wrap"><iframe src="https://www.youtube.com/embed/${v}?rel=0&modestbranding=1" title="${INTRO.name}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>
+      <a class="yt-fallback" href="https://youtu.be/${v}" target="_blank" rel="noopener">▶ 영상이 안 보이면 유튜브에서 보기 ↗</a>
+      <div class="learn">
+        <h3>⚙️ 영상 없이 따라 하기</h3>
+        <div class="box">
+          <ol style="margin:0 0 0 20px;padding:0">
+            <li><b>Colab 실습 파일 열기</b> — 지도에서 차시를 고르고 <b>Colab에서 열기</b>를 누릅니다. (Google 계정 로그인이 필요해요)</li>
+            <li><b>1단계 셀 실행</b> — 맨 위 <code>⚙️ 1단계: Manim 설치</code> 셀의 ▶ 를 누르고 <b>약 2분</b> 기다립니다. 빨간 글씨 경고가 나와도 괜찮아요.</li>
+            <li><b>세션 다시 시작</b> — 설치가 끝나면 메뉴 <b>[런타임] → [세션 다시 시작]</b> 을 누릅니다. 새로 설치한 도구를 불러오려면 꼭 필요한 단계예요.</li>
+            <li><b>2단계부터 실행</b> — 1단계 셀은 다시 실행하지 말고, <code>✅ 2단계: 준비 확인</code> 셀부터 차례로 ▶ 를 누릅니다.</li>
+            <li><b>영상 확인</b> — <code>%%manim</code> 으로 시작하는 셀을 실행하면 잠시 뒤 셀 아래에 영상이 나타나요. 코드를 고치고 다시 ▶ 를 누르면 새 영상이 만들어집니다.</li>
+          </ol>
+        </div>
+        <p style="color:var(--muted);font-size:14px">💡 Colab 창을 닫거나 오래 두면 설치가 지워져요. 그럴 땐 1단계부터 다시 하면 됩니다.</p>
+      </div>
+      <div class="actions" style="margin-top:18px">
+        <button class="btn btn-ghost" onclick="closeLesson()">🗺️ 지도로 돌아가기</button>
+      </div>
+    </div>`;
+  overlay.classList.add('open'); overlay.scrollTop=0;
+}
+
+function openBonus(){
+  const vids = BONUS.videos.map(v=>`
+      <div style="font-size:13px;font-weight:800;letter-spacing:1px;color:#ffd24d;margin:16px 0 8px">${v.title} <span style="color:#b9b5e0;font-weight:500">· ${v.by}</span></div>
+      <div class="video-wrap"><iframe src="https://www.youtube.com/embed/${v.id}?rel=0&modestbranding=1" title="${v.title}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>
+      <a class="yt-fallback" href="https://youtu.be/${v.id}" target="_blank" rel="noopener">▶ 영상이 안 보이면 유튜브에서 보기 ↗</a>`).join('');
+  panel.style.setProperty('--c',BONUS.color);
+  panel.innerHTML = `
+    <div class="panel-head" style="--c:${BONUS.color}">
+      <button class="close" onclick="closeLesson()">✕</button>
+      <div class="num">BONUS · GALAXY</div>
+      <h2><span>🌌</span> ${BONUS.name}</h2>
+      <div style="opacity:.9;margin-top:6px">심화 · 고교 연계 영상 (은하계)</div>
+    </div>
+    <div class="panel-body">
+      <p style="color:#b9b5e0;margin-bottom:4px">중3 과정을 넘어서는 심화·고교 연계 영상입니다.</p>
+      ${vids}
+      <div class="actions" style="margin-top:18px">
+        <button class="btn btn-ghost" onclick="closeLesson()">🗺️ 지도로 돌아가기</button>
+      </div>
+    </div>`;
+  overlay.classList.add('open'); overlay.scrollTop=0;
+}
+
+function openLesson(c){
+  // 준비 중
+  if(c.ready===false){
+    panel.style.setProperty('--c',c.color);
+    panel.innerHTML = `
+      <div class="panel-head" style="--c:${c.color}">
+        <button class="close" onclick="closeLesson()">✕</button>
+        <div class="num">LESSON ${String(c.n).padStart(2,'0')}</div>
+        <h2><span>🔒</span> ${c.name}</h2>
+      </div>
+      <div class="panel-body">
+        <p class="note">이 차시는 <b>준비 중</b>입니다. 자료가 추가되면 열립니다.</p>
+        <div class="actions"><button class="btn btn-ghost" onclick="closeLesson()">🗺️ 지도로 돌아가기</button></div>
+      </div>`;
+    overlay.classList.add('open'); overlay.scrollTop=0; return;
+  }
+
+  // 개념 영상
+  let videoHTML='';
+  if(c.video && c.video.trim()){
+    const v=c.video.trim();
+    const isLocal = /\.(mp4|webm|mov|m4v|ogg)$/i.test(v) || v.includes('/');
+    const player = isLocal
+      ? `<video src="${v}" controls preload="metadata" playsinline controlslist="nodownload" style="width:100%;height:100%"></video>`
+      : `<iframe src="https://www.youtube.com/embed/${v}?rel=0&modestbranding=1" title="${c.name} 영상" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>`;
+    const ytLink = isLocal ? '' : `<a class="yt-fallback" href="https://youtu.be/${v}" target="_blank" rel="noopener">▶ 영상이 안 보이면 유튜브에서 보기 ↗</a>`;
+    videoHTML = `<div class="sec-label">🎬 수업 산출물 — 이 차시에서 만든 말없는 증명 영상</div><div class="video-wrap">${player}</div>${ytLink}`;
+  }
+
+  // 확인 퀴즈
+  const hasQuiz = c.quiz && c.quiz.length>0;
+  let quizHTML='';
+  if(hasQuiz){
+    quizHTML = `<div class="quiz"><div class="sec-label">확인 퀴즈 (${c.quiz.length}문항)</div>` +
+      c.quiz.map((q,qi)=>`
+        <div class="q" data-qi="${qi}">
+          <div class="qtext">Q${qi+1}. ${q.q}</div>
+          ${q.opts.map((o,oi)=>`<button class="opt" data-oi="${oi}" onclick="selectOpt(${qi},${oi})">${o}</button>`).join('')}
+          <div class="explain" id="exp-${qi}">💡 ${q.explain||''}</div>
+        </div>`).join('') +
+      `<div class="actions"><button class="btn btn-ghost" id="submitBtn" onclick="gradeQuiz()">채점하기</button><span class="score" id="scoreTxt"></span></div></div>`;
+  }
+
+  // 실습 버튼: ① 온라인 Colab(깃허브) ② 오프라인/다운로드(폴더 내 .ipynb 상대경로)
+  let colabBtn='';
+  if(c.colab && c.colab.trim()) colabBtn += `<a class="btn btn-colab" href="${c.colab.trim()}" target="_blank" rel="noopener" onclick="markDone(${c.n})">🌐 Colab에서 실습 (온라인) ↗</a> `;
+  if(c.file && c.file.trim())  colabBtn += `<a class="btn btn-ghost" href="${c.file.trim()}" target="_blank" rel="noopener" onclick="markDone(${c.n})">📁 노트북 파일 (오프라인)</a> `;
+  if(!colabBtn) colabBtn = `<span class="note">실습 링크 준비 중입니다.</span>`;
+  const doneBtn = `<button class="btn btn-primary" onclick="markDone(${c.n});closeLesson()">이 차시 완료 ✓</button>`;
+  const backBtn = `<button class="btn btn-ghost" onclick="closeLesson()">🗺️ 지도로 돌아가기</button>`;
+
+  panel.style.setProperty('--c',c.color);
+  panel.innerHTML = `
+    <div class="panel-head" style="--c:${c.color}">
+      <button class="close" onclick="closeLesson()">✕</button>
+      <div class="num">LESSON ${String(c.n).padStart(2,'0')}</div>
+      <h2><span>${c.emoji}</span> ${c.name}</h2>
+      <div style="opacity:.9;margin-top:6px">${c.intro||''}</div>
+    </div>
+    <div class="panel-body">
+      ${videoHTML}
+      <div class="sec-label">학습 내용</div>
+      <div class="learn">${c.learn||'<p class="note">학습 내용 준비 중입니다.</p>'}</div>
+      ${quizHTML}
+      <div class="actions" style="margin-top:24px">${colabBtn} ${doneBtn} ${backBtn}</div>
+    </div>`;
+  panel._lesson=c; panel._answers={};
+  overlay.classList.add('open'); overlay.scrollTop=0;
+}
+
+function selectOpt(qi,oi){
+  if(panel._graded) return;
+  panel._answers[qi]=oi;
+  const qEl=panel.querySelector(`.q[data-qi="${qi}"]`);
+  qEl.querySelectorAll('.opt').forEach(o=>o.classList.remove('sel'));
+  qEl.querySelector(`.opt[data-oi="${oi}"]`).classList.add('sel');
+}
+function gradeQuiz(){
+  const c=panel._lesson;
+  if(Object.keys(panel._answers).length < c.quiz.length){ alert('모든 문제를 풀어주세요!'); return; }
+  panel._graded=true;
+  let correct=0;
+  c.quiz.forEach((q,qi)=>{
+    const qEl=panel.querySelector(`.q[data-qi="${qi}"]`);
+    const sel=panel._answers[qi];
+    if(sel===q.answer) correct++;
+    qEl.querySelectorAll('.opt').forEach(o=>{
+      const oi=+o.dataset.oi;
+      if(oi===q.answer) o.classList.add('correct');
+      else if(oi===sel) o.classList.add('wrong');
+      o.style.pointerEvents='none';
+    });
+    document.getElementById('exp-'+qi).classList.add('show');
+  });
+  const total=c.quiz.length, pass=correct/total>=0.6;
+  const txt=document.getElementById('scoreTxt');
+  txt.textContent=`${correct} / ${total} 정답 ${pass?'— 통과!':'— 60% 이상이어야 통과'}`;
+  txt.className='score '+(pass?'pass':'failscore');
+  const btn=document.getElementById('submitBtn'); btn.textContent='다시 풀기'; btn.onclick=()=>openLesson(c);
+}
+
+function markDone(n){ done.add(n); saveProgress(); renderMap(); }
+function closeLesson(){ overlay.classList.remove('open'); }
+
+window.addEventListener('pageshow', ()=>{ done=loadProgress(); renderMap(); });
+overlay.addEventListener('click',e=>{ if(e.target===overlay) closeLesson(); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeLesson(); });
+document.getElementById('resetBtn').onclick=()=>{
+  if(confirm('차시 진행 상황을 모두 초기화할까요?')){ done=new Set(); saveProgress(); renderMap(); }
+};
+
+// 배경 이미지 주입 + 배경 로딩 완료 시 지도(노드 포함) 동시 표시
+(function(){
+  const mi=document.getElementById('mapImg'), mp=document.getElementById('map');
+  const reveal=()=>mp.classList.add('ready');
+  mi.addEventListener('load',reveal);
+  mi.src = "submap.webp";
+  if(mi.complete && mi.naturalWidth) reveal();
+  setTimeout(reveal, 3000); // 안전장치
+})();
+renderMap();
+</script>
+</body>
+</html>
+          
